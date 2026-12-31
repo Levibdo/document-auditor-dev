@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Auditor</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+<header><div><h1>Document Auditor</h1><p>Compare two revisions of a synthetic technical document.</p></div><span class="local">Local processing</span></header>
+<section class="panel" aria-labelledby="upload-title">
+<h2 id="upload-title">Select documents</h2>
+<form id="audit">
+<div class="inputs">
+<label>Reference PDF<input id="reference" type="file" accept=".pdf,application/pdf" required><small>Previous or approved version</small></label>
+<label>Candidate PDF<input id="candidate" type="file" accept=".pdf,application/pdf" required><small>Version to review</small></label>
+</div>
+<p class="hint">Maximum 10 MiB and 50 pages per PDF. Use synthetic text PDFs with the six supported labels. No OCR or compliance approval.</p>
+<div class="actions"><button id="compare" type="submit">Compare documents</button><button id="clear" type="button" class="secondary">Clear</button></div>
+</form>
+<p id="status" role="status" aria-live="polite">Select two PDFs to start.</p>
+</section>
+<section id="results" hidden aria-labelledby="report-title">
+<div class="report-head"><div><h2 id="report-title">Comparison report</h2><p id="verdict"></p></div><button id="download" type="button">Download JSON</button></div>
+<div id="summary" class="summary"></div>
+<div id="notes" class="panel"></div>
+<div id="findings"></div>
+<p class="hint">This report supports manual review. A complete comparison is not a quality or legal approval.</p>
+</section>
+<details class="panel schema"><summary>Supported document format</summary><p>Use one nonempty line per field, with the label at the start of the line followed by a colon.</p><ul><li>Document ID</li><li>Revision</li><li>Title</li><li>Effective Date (YYYY-MM-DD)</li><li>Material Code</li><li>Storage Condition</li></ul></details>
+</main>
+</body>
+</html>

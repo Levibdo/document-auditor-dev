@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "note": "Synthetic source manifest exercised by domain tests. Integration tests generate PDFs in memory; no stored PDF files.",
+  "reference": {
+    "Document ID": "SYN-001",
+    "Revision": "001",
+    "Title": "Synthetic specification",
+    "Effective Date": "2027-01-15",
+    "Material Code": "MAT-007",
+    "Storage Condition": "Dry area, 20 C"
+  },
+  "cases": [
+    {
+      "id": "identical",
+      "modify": {},
+      "expected": {
+        "all_fields": "equal",
+        "review_required": false
+      }
+    },
+    {
+      "id": "layout_reordered",
+      "modify": {},
+      "layout": "reverse order across two readable pages",
+      "expected": {
+        "all_fields": "equal",
+        "review_required": false
+      }
+    },
+    {
+      "id": "revision_only",
+      "modify": {
+        "Revision": "002"
+      },
+      "expected": {
+        "Revision": "changed",
+        "severity": "informational",
+        "review_required": false
+      }
+    },
+    {
+      "id": "changed",
+      "modify": {
+        "Revision": "002",
+        "Storage Condition": "Dry area, 25 C"
+      },
+      "expected": {
+        "Revision": "changed",
+        "Storage Condition": "changed",
+        "review_required": true
+      }
+    },
+    {
+      "id": "missing",
+      "omit": [
+        "Material Code"
+      ],
+      "expected": {
+        "Material Code": "missing_candidate",
+        "review_required": true
+      }
+    },
+    {
+      "id": "duplicate",
+      "duplicate": {
+        "Title": [
+          "Synthetic specification",
+          "Conflicting title"
+        ]
+      },
+      "expected": {
+        "Title": "ambiguous",
+        "review_required": true
+      }
+    },
+    {
+      "id": "invalid",
+      "modify": {
+        "Effective Date": "2027-02-30"
+      },
+      "expected": {
+        "Effective Date": "invalid",
+        "review_required": true
+      }
+    },
+    {
+      "id": "different_id",
+      "modify": {
+        "Document ID": "SYN-002"
+      },
+      "expected": {
+        "compatible": false,
+        "review_required": true
+      }
+    },
+    {
+      "id": "scanned",
+      "document_kind": "image-only",
+      "expected": {
+        "definitive_result": false,
+        "review_required": true
+      }
+    },
+    {
+      "id": "mixed",
+      "document_kind": "one readable and one image-only page",
+      "expected": {
+        "definitive_result": false,
+        "review_required": true
+      }
+    },
+    {
+      "id": "corrupt",
+      "document_kind": "malformed PDF",
+      "expected": {
+        "definitive_result": false
+      }
+    },
+    {
+      "id": "encrypted",
+      "document_kind": "password-protected",
+      "expected": {
+        "definitive_result": false
+      }
+    }
+  ]
+}

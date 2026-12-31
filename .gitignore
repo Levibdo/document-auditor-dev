@@ -1,0 +1,22 @@
+# Local environment and generated data
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+.env
+.env.*
+!.env.example
+*.pdf
+uploads/
+reports/
+local/
+*.log
+.DS_Store
+
+.audit-venv/

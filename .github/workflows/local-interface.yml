@@ -1,0 +1,50 @@
+name: Local interface and container smoke
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  interface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      COMPOSE_PROJECT_NAME: auditor-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Build and start disposable isolated demo
+        run: |
+          docker compose config -q
+          docker compose build --pull
+          docker compose up -d --wait --wait-timeout 75
+      - name: Verify runtime isolation and local access
+        run: |
+          id=$(docker compose ps -q auditor)
+          test "$(docker inspect "$id" --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}')" = '10001:10001 true [ALL] [no-new-privileges:true]'
+          test "$(docker inspect "$id" --format '{{len .Mounts}}')" = '0'
+          test "$(docker network inspect "${COMPOSE_PROJECT_NAME}_local" --format '{{.Driver}}')" = 'bridge'
+          test "$(docker port "$id" 8080/tcp)" = '127.0.0.1:18008'
+          docker compose exec -T auditor python -c "import os, pathlib; assert os.getuid()==10001; own=int(pathlib.Path('/proc/self/status').read_text().split('Seccomp_filters:')[1].split()[0]); web=[p for p in pathlib.Path('/proc').glob('[0-9]*/cmdline') if p.read_bytes().split(b'\\0')[1:3]==[b'-m',b'document_auditor.web']]; assert len(web)==1; assert int((web[0].parent/'status').read_text().split('Seccomp_filters:')[1].split()[0])>own"
+          docker compose exec -T auditor python -c "from document_auditor.isolation import restrict_worker; import socket, errno; restrict_worker(); exec('try:\n socket.socket()\nexcept PermissionError as e:\n assert e.errno == errno.EPERM\nelse:\n raise AssertionError(\"socket allowed\")')"
+          curl --noproxy '*' --fail http://127.0.0.1:18008/health
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -H 'Host: example.invalid' http://127.0.0.1:18008/)" = 403
+      - name: Browser verification against container
+        run: |
+          python -m venv .browser-venv
+          .browser-venv/bin/python -m pip install playwright==1.62.0
+          mkdir -p evidence
+          if command -v google-chrome >/dev/null; then export CHROMIUM_PATH="$(command -v google-chrome)"; else .browser-venv/bin/python -m playwright install --with-deps chromium; fi
+          SMOKE_SCREENSHOT=evidence/synthetic-audit.png .browser-venv/bin/python tests/browser_smoke.py
+      - name: Inspect disposable service on failure
+        if: failure()
+        run: docker compose ps -a
+      - name: Stop and remove only disposable CI project
+        if: always()
+        run: docker compose down

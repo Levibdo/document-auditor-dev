@@ -1,0 +1,52 @@
+name: Release candidate review
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  image-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+      COMPOSE_PROJECT_NAME: auditor-review-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Build image and save isolated inventory
+        run: |
+          docker compose config -q
+          docker compose build --pull
+          mkdir -p evidence
+          docker image inspect document-auditor:local --format '{{.Id}}' > evidence/image-id.txt
+          docker save document-auditor:local --output "$RUNNER_TEMP/auditor-image.tar"
+          chmod 0444 "$RUNNER_TEMP/auditor-image.tar"
+      - name: Real synthetic PDF scenarios against Compose
+        run: |
+          python -m venv .review-venv
+          .review-venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements.lock
+          docker compose up -d --wait --wait-timeout 75
+          set -o pipefail
+          .review-venv/bin/python tests/release_smoke.py | tee evidence/scenario-results.txt
+      - name: Verify package versions and license metadata
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges document-auditor:local python -c "import importlib.metadata as m; d=m.distribution('pypdf'); assert d.version=='7.4.2'; assert d.metadata.get('License-Expression')=='BSD-3-Clause'; assert any('LICENSE' in str(p).upper() for p in d.files or []); print(d.version, d.metadata.get('License-Expression'))" > evidence/parser-license.txt
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges document-auditor:local cat /lib/apk/db/installed > evidence/os-package-metadata.txt
+      - name: Scan local image archive, no socket or credentials
+        run: |
+          docker pull "$TRIVY_IMAGE"
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$RUNNER_TEMP/auditor-image.tar,target=/image.tar,readonly" \
+            "$TRIVY_IMAGE" image --input /image.tar --scanners vuln --list-all-pkgs \
+            --format json --exit-code 0 --timeout 10m > evidence/image-vulnerabilities.json
+          python scripts/review_image.py evidence/image-vulnerabilities.json evidence/image-review.json
+      - name: Remove only disposable CI project
+        if: always()
+        run: docker compose down

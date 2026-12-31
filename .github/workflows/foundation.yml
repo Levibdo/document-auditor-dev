@@ -1,0 +1,36 @@
+name: Foundation tests and dependency audit
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Install hash-locked parser in isolated environment
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements.lock
+          .venv/bin/python -m pip check
+      - name: Confirm parser release and installed license
+        run: |
+          .venv/bin/python -c "import importlib.metadata as m; d=m.distribution('pypdf'); assert d.version=='7.4.2'; assert d.metadata.get('License-Expression')=='BSD-3-Clause'; assert any('LICENSE' in str(p).upper() for p in d.files or []); print(d.version, d.metadata.get('License-Expression'))"
+      - name: Check sources and synthetic contract tests
+        run: |
+          .venv/bin/python -m compileall -q document_auditor tests
+          .venv/bin/python -m unittest discover -s tests -v
+      - name: Audit locked runtime (isolated review tools)
+        run: |
+          python -m venv .audit-venv
+          .audit-venv/bin/python -m pip install pip-audit==2.10.1
+          .audit-venv/bin/pip-audit --strict --require-hashes -r requirements.lock

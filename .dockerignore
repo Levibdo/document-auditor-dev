@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!requirements.lock
+!document_auditor/
+!document_auditor/**
+document_auditor/**/__pycache__/
+document_auditor/**/*.pyc
